@@ -1,0 +1,167 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Thyristor Lab Simulator</title>
+<meta name="claude:search" content="An interactive electronics lab simulator for five thyristor experiments: triac static switch, diac peak limiter, diac-triac/quadrac phase control, UJT characteristics and PUT operation. Each experiment folder shows its circuit figure and opens a simulation window with an oscilloscope, clickable procedure steps that rewire the circuit, and a results table. Looks like a lab manual crossed with a bench oscilloscope.">
+<style>
+:root{--bg:#eef1ec;--card:#fff;--tx:#1d2420;--mu:#5c6a62;--ac:#1f7a4d;--ln:#cfd8d1;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#141a17;--card:#1d2521;--tx:#e4ece7;--mu:#97a69d;--ac:#5fd39a;--ln:#33413a;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#141a17;--card:#1d2521;--tx:#e4ece7;--mu:#97a69d;--ac:#5fd39a;--ln:#33413a;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+header{padding:20px 16px 8px;max-width:760px;margin:auto}h1{margin:0;font-size:24px}header p{margin:2px 0 0;color:var(--mu)}
+main{max-width:760px;margin:auto;padding:8px 12px 40px}
+details.f{background:var(--card);border:1px solid var(--ln);border-radius:10px;margin:10px 0}
+details.f summary{padding:14px;cursor:pointer;font-weight:600;list-style:none}details.f summary::before{content:"📁 ";}details.f[open] summary::before{content:"📂 "}
+.fb{padding:0 14px 14px}.fb p{margin:0 0 8px;color:var(--mu)}
+svg.c{width:100%;max-width:460px;display:block;margin:auto;color:var(--tx);stroke:currentColor;fill:none;stroke-width:1.6}
+svg.c text{fill:currentColor;stroke:none;font-size:11px}svg.c polygon,svg.c .f{fill:currentColor}svg.c .o{fill:var(--card)}svg.c .a{stroke:var(--ac);stroke-width:2.6}
+button{font:inherit;cursor:pointer;border-radius:8px;border:1px solid var(--ln);background:var(--card);color:var(--tx);padding:8px 12px}
+button.go{background:var(--ac);color:var(--card);border:0;font-weight:600;width:100%;margin-top:10px}
+.m{position:fixed;inset:0;background:var(--bg);overflow:auto;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}.m[hidden]{display:none}
+.bar{position:sticky;top:0;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 14px;background:var(--card);border-bottom:1px solid var(--ln);z-index:2}
+.w{max-width:760px;margin:auto;padding:12px}h3{margin:14px 0 6px;font-size:14px;color:var(--mu)}
+canvas{width:100%;border-radius:8px;display:block;border:6px solid #2b3530}
+#lg{font-size:13px;margin-top:4px}#lg i{font-style:normal;font-weight:700}
+#steps{display:flex;flex-wrap:wrap;gap:6px}#steps button.on{background:var(--ac);color:var(--card);border-color:var(--ac)}
+#desc{background:var(--card);border-left:3px solid var(--ac);padding:8px 10px;margin:8px 0;border-radius:4px}
+.tw{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px;background:var(--card)}td,th{border:1px solid var(--ln);padding:6px;text-align:left}
+#ans{font-size:14px;color:var(--mu)}.fb ol{padding-left:20px;margin:4px 0 10px}svg.s{width:60px;display:inline}.fb td{vertical-align:top}
+</style><link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1f7a4d">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+</head><body>
+<header><h1>Thyristor Lab Simulator</h1><p>Open an experiment folder, then simulate it step by step.</p></header>
+<main id="list"></main>
+<div class="m" id="sim" hidden><div class="bar"><b id="tt"></b><button id="x">Close</button></div>
+<div class="w"><h3>Oscilloscope</h3><canvas id="cv"></canvas><div id="lg"></div>
+<h3>Circuit</h3><svg class="c" id="cs" viewBox="0 0 340 220"></svg>
+<h3>Procedure steps</h3><div id="steps"></div><div id="desc"></div>
+<h3>Results</h3><div class="tw" id="res"></div>
+<h3>Answer key and notes</h3><div id="ans"></div></div></div>
+<script>
+const P=Math.PI,S=Math.sin,sg=v=>v<0?-1:1;
+const L=d=>`<path d="${d}"/>`,T=(x,y,t,a='middle')=>`<text x="${x}" y="${y}" text-anchor="${a}">${t}</text>`,D=(x,y)=>`<circle class="f" cx="${x}" cy="${y}" r="2.5"/>`,O=(x,y)=>`<circle class="o" cx="${x}" cy="${y}" r="3.5"/>`;
+const Rv=(x,y)=>L(`M${x} ${y}v8l6 3-12 6 12 6-12 6 12 6-6 3v2`),Rh=(x,y)=>L(`M${x} ${y}h8l3 6 6-12 6 12 6-12 6 12 3-6h2`);
+const Bat=(x,y,f)=>L(f?`M${x} ${y}v12M${x-6} ${y+12}h12M${x-12} ${y+18}h24M${x} ${y+18}v12`:`M${x} ${y}v12M${x-12} ${y+12}h24M${x-6} ${y+18}h12M${x} ${y+18}v12`)+T(x+18,f?y+28:y+10,'+');
+const AC=(x,y)=>`<circle cx="${x}" cy="${y+15}" r="12"/>`+L(`M${x} ${y}v3M${x} ${y+27}v3M${x-7} ${y+15}q3.5-8 7 0t7 0`);
+const Lamp=(x,y,b)=>(b?`<circle cx="${x+15}" cy="${y}" r="${10+14*b}" style="fill:rgba(255,200,40,${.35*b});stroke:none"/>`:'')+`<circle cx="${x+15}" cy="${y}" r="10" style="fill:rgba(255,196,0,${b})"/>`+L(`M${x} ${y}h5M${x+25} ${y}h5M${x+8} ${y-7}l14 14M${x+22} ${y-7}l-14 14`);
+const Tri=(x,y,g=1)=>L(`M${x} ${y}v12M${x-12} ${y+12}h24M${x-12} ${y+28}h24M${x} ${y+28}v12`+(g?`M${x-4} ${y+28}l-16 10`:''))+`<polygon points="${x-12},${y+12} ${x},${y+12} ${x-6},${y+28}"/><polygon points="${x},${y+28} ${x+12},${y+28} ${x+6},${y+12}"/>`;
+const Cap=(x,y)=>L(`M${x} ${y}v17M${x-12} ${y+17}h24M${x-12} ${y+23}h24M${x} ${y+23}v7`);
+const Mt=(x,y,t)=>`<circle cx="${x}" cy="${y}" r="12"/>`+T(x,y+4,t);
+const DiacH=(x,y)=>L(`M${x} ${y}h10M${x+10} ${y-12}v24M${x+20} ${y-12}v24M${x+20} ${y}h10`)+`<polygon points="${x+10},${y-12} ${x+10},${y} ${x+20},${y-6}"/><polygon points="${x+20},${y} ${x+20},${y+12} ${x+10},${y+6}"/>`;
+
+const V6=8.49,ld=t=>{let v=V6*S(t);return Math.abs(v)>1?v-sg(v):0};
+const dia=Vr=>{const Vp=Vr*1.414;return t=>{let v=Vp*S(t),h=t%P,b=Vp>32?Math.asin(32/Vp):9;return h>b?sg(v)*Math.min(Math.abs(v),27):v}};
+const d2=(n,Vr,d)=>{const f=dia(Vr);return[n,d,{v:Vr},f,t=>Vr*1.414*S(t)-f(t),(a,b)=>[Vr+' Vrms',a,b]]};
+const ph=(n,d,R,q)=>{const x=377*R*1e-7,Vc=311/Math.hypot(1,x),a=Vc<32?null:Math.atan(x)+Math.asin(32/Vc),fr=a==null?0:(P-a+S(2*a)/2)/P,c1=t=>a!=null&&t%P>=a?311*S(t):0;
+ return[n,d,{lamp:Math.sqrt(fr),q,pot:R>4e5?'500KΩ max':R<2e3?'0Ω min':Math.round(R/1e3-1)+'KΩ'},c1,t=>311*S(t)-c1(t),[q?'Quadrac':'Triac',a==null?'No':'Yes',a==null?'Off':'On',a==null?'—':fr>.6?'High':fr>.2?'Medium':'Low',a==null?'—':(a*180/P).toFixed(0)+'°']]};
+
+const pg=p=>`<polygon points="${p}"/>`,mi=(d,p='')=>`<svg class="c s" viewBox="0 0 60 40">${L(d)}${p}</svg>`;
+const Scr=(x,y,on)=>L(`M${x} ${y}v12M${x-12} ${y+28}h24M${x} ${y+28}v12M${x-4} ${y+28}l-16 10`)+`<polygon ${on?'style="fill:var(--ac)"':''} points="${x-12},${y+12} ${x+12},${y+12} ${x},${y+28}"/>`;
+const dsym='M0 20h20M40 20h20M40 10v20',dp=pg('20,10 20,30 40,20'),dia2=pg('22,6 22,20 38,13')+pg('38,20 38,34 22,27'),jf='M22 8v24M22 12h18V2M22 28h18v10M0 24h22';
+const C=[
+['Rectifier diode',mi(dsym,dp),'Black cylindrical body, silver band marks the cathode, axial leads.','PN junction: conducts forward above ≈0.7 V, blocks reverse up to its PIV.','1N4001','DO-41 axial; band = cathode','1 A, low cost, glass-passivated','Power-supply rectifiers, reverse-polarity protection','50 V PIV, 1 A avg, 30 A surge'],
+['Semiconductor (signal) diode',mi(dsym,dp),'Small clear glass body, black band = cathode.','Fast switching, V_F ≈0.7 V at a few mA, t_rr ≈4 ns.','1N4148','DO-35 glass; band = cathode','Fast, small, cheap','Signal detection, logic clamps','100 V, 200 mA, 500 mW'],
+['Silicon-controlled rectifier',mi(dsym+'M40 30l10 8',dp),'Black plastic TO-92 with flat face, three leads.','Four-layer PNPN: fires with a gate pulse when the anode is positive, stays on until current falls below I_H.','2N5060','TO-92: cathode, gate, anode','Sensitive gate, I_GT ≤ 200 µA','Lamp and relay drivers, phase control','30 V, 0.8 A rms'],
+['Unijunction transistor',mi('M25 8v24M25 12h15V2M25 28h15v10M0 34l23-7',pg('25,26 16,25 19,31')),'Metal can (TO-18), three leads.','One PN junction; fires at V_P = ηV_BB + V_D, then shows negative resistance.','2N2646','TO-18: E, B₁, B₂ (see datasheet)','η 0.56–0.75, R_BB 4.7–9.1 kΩ','Relaxation oscillators, SCR triggers','35 V V_B2B1, 300 mW'],
+['P-JFET',mi(jf,pg('8,24 15,21 15,27')),'Black TO-92, three leads.','Normally on; positive V_GS pinches the channel off.','2N5460','TO-92: D, S, G','Very high input impedance','Analog switches, amplifiers','40 V, 10 mA gate, 350 mW'],
+['MOSFET',mi('M0 30h18V10M22 8v6M22 17v6M22 26v6M22 11h18V2M22 29h18v9M22 20h18V29',pg('22,20 29,17 29,23')),'TO-220 with metal tab and mounting hole.','Insulated gate; N-channel enhancement turns on above V_GS(th) ≈2–4 V.','IRF540N','TO-220: G, D, S; tab = drain','R_DS(on) 44 mΩ, fast switching','Motor drivers, SMPS','100 V, 33 A'],
+['Microcontroller',mi('M15 4h30v32H15zM5 10h10M5 20h10M5 30h10M45 10h10M45 20h10M45 30h10','<text x="30" y="23" text-anchor="middle" style="font-size:8px">MCU</text>'),'28-pin DIP IC; notch or dot marks pin 1.','CPU, memory and I/O on one chip; 5 V logic.','ATmega328P','PDIP-28; pin 7 VCC, pin 8 GND','32 KB flash, 20 MHz, 10-bit ADC','Embedded control, Arduino','6 V VCC, 40 mA per pin'],
+['NPN transistor',mi('M0 20h22M22 8v24M22 14l18-10v-4M22 26l18 10v4',pg('40,36 31,35 35,29')),'Black TO-92, flat face, three leads.','Current amplifier: I_C = β·I_B, V_BE ≈0.7 V.','2N3904','TO-92: E, B, C','h_FE 100–300','Switching, small-signal amplifiers','40 V, 200 mA, 625 mW'],
+['PNP transistor',mi('M0 20h22M22 8v24M22 14l18-10v-4M22 26l18 10v4',pg('24,27 32,27 29,33')),'Black TO-92, flat face, three leads.','Complement of the NPN; emitter is the most positive terminal.','2N3906','TO-92: E, B, C','h_FE 100–300','High-side switches, push-pull stages','−40 V, −200 mA, 625 mW'],
+['Diac',mi('M0 20h22M38 20h22M22 6v28M38 6v28',dia2),'Small glass axial body, no polarity band.','Bidirectional; breaks over at about ±32 V then drops back.','DB3 / GT-32','DO-35, non-polar','V_BO 28–36 V','Triac triggering','2 A peak pulse'],
+['Triac',mi('M0 20h22M38 20h22M22 6v28M38 6v28M38 34l10 6',dia2),'TO-220 with tab, three leads.','Bidirectional thyristor; gate triggers it in either polarity.','Q4004L4','TO-220: MT1, MT2, G; isolated tab','4 A, isolated package','Light dimmers, AC switches','400 V, 4 A rms'],
+['N-JFET',mi(jf,pg('22,24 15,21 15,27')),'Black TO-92, three leads.','Normally on; I_DSS at V_GS = 0, negative V_GS pinches off.','2N5457','TO-92: D, S, G','Low noise, high input impedance','Buffers, analog switches','25 V, 625 mW'],
+['Sensor (LDR)',mi('M0 24h12l3-6 6 12 6-12 6 12 6-12 3 6h12M20 2l8 8M34 2l8 8'),'5 mm disc with zig-zag track, two non-polar leads.','Resistance falls with light: ≈10–20 kΩ at 10 lux, ≈1 MΩ in the dark.','GL5528','5 mm disc, 2 leads','Cheap, wide range','Dusk-to-dawn switches, light meters','150 V, 100 mW'],
+['Relay',mi('M4 8h16v24H4zM4 30l16-20M12 0v8M12 32v8M40 30l16-10M56 30v10M40 30v10','<path d="M20 20h20" stroke-dasharray="3 2"/>'),'Plastic cube, five pins on the bottom.','Coil electromagnet moves contacts, isolating control from load.','SRD-05VDC-SL-C','5 pins: 2 coil, COM, NO, NC','5 V coil ≈70 Ω (≈71 mA)','Switching mains loads from an MCU','10 A 250 VAC, 10 A 30 VDC']];
+const tbl=(h,r)=>`<div class="tw"><table><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${r.map(x=>`<tr>${x.map(y=>`<td>${y}</td>`).join('')}</tr>`).join('')}</table></div>`;
+const sc=(V,g,f)=>{const on=g>=f,vc=on?.8:V,i=on?(V-.8)/.5:V*1e-3;return[`${V} V · ${g.toFixed(2)}`,`V_AA = ${V} V, I_G = ${g.toFixed(2)} mA, SW₁ closed. `+(on?'The SCR has fired: V_CB falls to ≈0.8 V and I_F ≈ V_AA / 500 Ω.':'Below the trigger current, so the SCR still blocks.'),{s1:1,s2:1,on,V},vc,V-vc,[V+' V',g.toFixed(2),vc.toFixed(2),(V-vc).toFixed(2),(.5+g*.2).toFixed(2),on?i.toFixed(1)+' mA':(i*1e3).toFixed(0)+' µA']]};
+const pc=(n,a,R,ig,d)=>{const Vp=8.49,ar=a*P/180,f=a?t=>{let h=t%(2*P);return h<P&&h>=ar?.9:Vp*S(t)}:t=>Vp*S(t);return[n,d,{lamp:a?(1+Math.cos(ar))/2:0,pot:R},f,t=>Vp*S(t)-f(t),a?[a+'°',(23.9*(1+Math.cos(ar))).toFixed(1),ig,(-Vp/2/P*(1+Math.cos(ar))).toFixed(2),'0','0.62',R]:null]};
+const hw=t=>t%(2*P)<P?.9:8.49*S(t);
+const N=[
+{t:'Industrial electronic components and their symbols',o:'Identify components by appearance, draw their symbols, and give their description, electrical characteristics and applications.',
+sh:'<p><b>Components:</b> rectifier diode, semiconductor diode, SCR, UJT, P-JFET, MOSFET, microcontroller, NPN, PNP, diac, triac, N-JFET, sensors, relays.</p><b>Procedures</b><ol><li>Describe the physical features of each component (Table 1).</li><li>Draw and label each circuit symbol.</li><li>Give a brief electrical description, with ratings.</li><li>Pick an example part number for each.</li><li>Find its datasheet.</li><li>Identify package number, lead coding, features, applications and maximum ratings.</li><li>Record them in Table 2.</li><li>Describe shape, size, markings and mounting.</li></ol>',
+tb:'<h3>Table 1</h3>'+tbl(['Component','Symbol','Description','Electrical characteristics'],C.map(c=>c.slice(0,4)))+'<h3>Table 2</h3>'+tbl(['Component','Part no.','Package and lead coding','Features','Applications','Maximum rating'],C.map(c=>[c[0],...c.slice(4)]))+'<p>Ratings are typical datasheet values; check your own part’s datasheet before submitting.</p>'},
+{t:'Silicon-controlled rectifier',o:'Learn the characteristics of an SCR and observe and evaluate its operation.',lab:['CH1 V_CB','CH2 V_AC (500 Ω load)'],v:[2,2],cols:['V_AA','I_G (mA)','V_CB (V)','V_AC (V)','V_G (V)','I_F'],
+sh:'<p><b>Materials:</b> 500 Ω 5 W resistor, 1 KΩ 0.5 W resistor, 10 KΩ potentiometer, 2N5060 SCR, breadboard, VOM, regulated DC power supply.</p><b>Procedures</b><ol><li>Build the circuit.</li><li>SW₁ and SW₂ off, V_AA at 0 V.</li><li>Close SW₁, set V_CB = 3 V, record I_F (Table 1).</li><li>Repeat for 5 V and 7 V; R_CB = V_CB / I_F.</li><li>Open both switches, V_AA = 5 V.</li><li>Close SW₂, set I_G = 0.25 mA.</li><li>Close SW₁; read I_F, V_CB, V_AC, V_G.</li><li>Repeat five more times, +0.10 mA each (open SW₁ each time).</li><li>Check if the SCR fired: I_F ≈ V_AA / R_L.</li><li>After firing, open SW₁, cut I_G to 0.25 mA, re-close: it should stay off.</li><li>Return I_G to the firing value: it conducts again.</li><li>Open SW₂ and note the anode current with I_G = 0.</li><li>Lower V_AA until it turns off: that I_F is I_H.</li><li>Repeat 5–13 with V_AA = 10 V.</li></ol>',
+svg:s=>L('M40 95V20H200V30M40 125V210H290M200 52V46M200 92V96M200 120V126M200 166V210M200 96H290V128M290 152V210M90 20V90M90 130V210M100 110H112M134 110H146M170 110H180V164M180 140H150V150M150 190V210')+(s.s1?'<path class="a" d="M200 30V46"/>':L('M200 30L190 44'))+(s.s2?'<path class="a" d="M112 110H134"/>':L('M112 110L130 100'))+pg('92,110 100,106 100,114')+Bat(40,95,0)+T(20,114,s.V+' V','end')+O(200,46)+O(112,110)+O(134,110)+Rv(200,52)+Rv(90,90)+Rv(150,150)+Mt(200,108,'M₁')+Mt(158,110,'M₂')+Mt(290,140,'V₁')+Scr(200,126,s.on)+D(180,140)+T(212,74,'500Ω','start')+T(80,124,'10K','end')+T(140,174,'1K','end')+T(212,40,'SW₁','start')+T(123,98,'SW₂')+T(216,150,'2N5060','start')+T(150,16,'A')+T(250,206,'B'),
+st:[...[3,5,7].map(V=>[`T1 · ${V} V`,`SW₁ closed, SW₂ open, V_CB = ${V} V. Only leakage flows, so R_CB = V_CB / I_F ≈ 1 MΩ.`,{s1:1,V},V,0,['T1 · '+V+' V','0',V.toFixed(2),'0','0',V+' µA, R_CB ≈ 1 MΩ']]),...[.25,.35,.45,.55,.65,.75].map(g=>sc(5,g,.45)),
+['10–11','SW₁ opened, I_G cut to 0.25 mA, SW₁ re-closed: it stays off. Back at 0.45 mA it conducts again — the turn-on gate current. I_F computed = 5 V / 500 Ω.',{s1:1,s2:1,V:5},5,0,['5 V','I_F computed','—','—','—','10 mA']],
+['12','SW₂ opened with the SCR on: I_G = 0 but the anode current is unchanged — the SCR is latched.',{s1:1,on:1,V:5},.8,4.2,['5 V','I_F (I_G=0)','0.80','4.20','0','8.4 mA']],
+['13','Lower V_AA until the SCR drops out: that current is the holding current.',{s1:1,V:1.8},1.8,0,['5 V','I_H','—','—','—','≈ 2 mA']],
+...[.25,.35,.45,.55,.65,.75].map(g=>sc(10,g,.35)),['14','V_AA = 10 V: it fires at a lower gate current. Latched, holding and computed values.',{s1:1,on:1,V:10},.8,9.2,['10 V','I_F (I_G=0) / I_H / computed','0.80','9.20','0','18.4 / ≈2 / 20 mA']]],
+ans:'Q1 A four-layer PNPN thyristor that conducts from anode to cathode once a gate pulse fires it, and stays on until current drops below I_H. Q2 About 0.7–1 V. Q3 Off: nearly all V_AA is across the SCR and only µA flow (R_CB ≈ MΩ); on: ≈0.8 V across it and the load sets the current. Q4 Motor speed control, controlled rectifiers, crowbar protection, lamp dimmers. Conclusion: a small gate current latches a much larger anode current; removing the gate does not turn it off.'},
+{t:'Silicon-controlled rectifier phase control',o:'Study the SCR’s dynamic characteristics and firing delay set by gate control.',lab:['CH1 SCR A–K','CH2 lamp'],v:[5,5],cols:['Angle','I_A (mA)','I_G (mA)','V_A (V)','V_K (V)','V_G (V)','R_pot (Ω)'],
+sh:'<p><b>Materials:</b> 2.2 KΩ and 5 KΩ resistors, 500 KΩ potentiometer, 1N4001 diode, 2N5060 SCR, miniature lamp, breadboard, VOM, multi-tapped step-down transformer, dual-trace oscilloscope.</p><b>Procedures</b><ol><li>Connect the circuit.</li><li>CH1 across the SCR, CH2 across the lamp.</li><li>Set the pot for 30°.</li><li>Draw SCR (Graph A) and lamp (Graph B) waveforms.</li><li>Measure I_G, I_A, V_A, V_K, V_G and R_pot (Table 1).</li><li>Repeat for 60° (C, D) and 90° (E, F).</li></ol>',
+svg:s=>L('M40 95V30H90M120 30H208M232 30H280V90M280 130V200H40V125M160 30V40M160 80V90M160 130V150M160 190V200M180 95V110H170M160 140H185M197 133V147M197 140H208M232 140H260V128')+pg('166,110 174,106 174,114')+pg('185,133 185,147 197,140')+AC(40,95)+Lamp(90,30,s.lamp)+Rv(160,40)+Rv(160,90)+Rv(160,150)+Mt(220,30,'I_A')+Mt(220,140,'I_G')+Scr(280,90,s.lamp>0)+D(160,30)+D(160,140)+D(160,200)+T(148,64,'2.2K','end')+T(148,114,s.pot,'end')+T(148,174,'5K','end')+T(191,126,'1N4001')+T(296,114,'2N5060','start')+T(20,108,'6 Vrms','end'),
+st:[pc('1–2',0,'500K','','Pot at maximum: the divider never reaches the ≈1.3 V needed (diode + gate), so the SCR never fires.'),pc('3–5 · 30°',30,'≈9.1K','0.21','Fires at 30°: the lamp gets most of each positive half-cycle (Graphs A, B).'),pc('6 · 60°',60,'≈21K','0.12','Fires at 60° (Graphs C, D).'),pc('6 · 90°',90,'≈25K','0.05','Fires at the peak, 90° — the latest a plain resistive trigger can reach (Graphs E, F).')],
+ans:'Q1 maximum · Q2 half-wave rectified · Q3 minimum · Q4 positive, negative, positive. Conclusion: lowering the pot resistance fires the SCR earlier and raises load power; this resistive circuit can only delay firing up to 90°. Values assume a ≈50 Ω lamp; V_A is the meter’s average reading to ground.'},
+{t:'SCR acting as a switch in DC and AC circuits',o:'Build SCR AC and DC static switches and show how a small signal switches a large current.',lab:['CH1 SCR A–K','CH2 lamp'],v:[5,5],cols:['Steps','I_gate','I_load','V_anode-cathode','V_load'],
+sh:'<p><b>Materials:</b> 1 KΩ resistor, 50 KΩ potentiometer, 2N5060 SCR, SPST switch, 12 V 10 W lamp, breadboard, VOM, multi-tapped step-down transformer, regulated DC supply, dual-trace oscilloscope.</p><b>Procedures</b><ol><li>Build Figure 1.</li><li>Close the switch; raise the pot until the SCR fires and the lamp lights.</li><li>Record triggering and load current (Table 1).</li><li>Scope the SCR and load voltages; draw them.</li><li>Open and close the switch and watch the lamp.</li><li>Build Figure 2 and repeat steps 2–5.</li></ol>',
+svg:s=>L('M40 95V30H110V90M110 130V190M40 125V190H300V120M300 80V30H230M120 110H150M175 110H188M212 110H280V118')+(s.dc?L('M200 30H110'):L('M200 30H180V95M180 125V190')+AC(180,95)+T(166,114,'6 Vrms','end'))+(s.sw?'<path class="a" d="M150 110H175"/>':L('M150 110L172 100'))+pg('112,110 120,106 120,114')+Bat(40,95,0)+T(20,114,s.dc?'6 V':'3 V','end')+Rv(110,90)+Lamp(200,30,s.lamp)+Mt(200,110,'I_G')+Scr(300,80,s.on)+O(150,110)+O(175,110)+T(100,104,'50K','end')+T(162,128,'Switch')+T(215,55,'Lamp')+T(316,104,'2N5060','start')+T(170,16,s.dc?'Figure 2':'Figure 1'),
+st:[['1','Figure 1: 6 Vrms AC on the anode, 3 V DC for the gate. Switch open, lamp off.',{},t=>8.49*S(t),0],['2–5','Close the switch and raise the pot until it triggers (I_G ≈ 0.1 mA). The lamp lights on each positive half-cycle (Graphs A, B).',{sw:1,on:1,lamp:.6},hw,t=>8.49*S(t)-hw(t),['3 to 5','≈0.1 mA','≈0.17 A avg','0.9 V on, −8.5 V peak off','≈7.6 V peak, half-wave']],['5 · open','Open the switch: on AC the current reaches zero every cycle, so the SCR turns off and the lamp goes out.',{},t=>8.49*S(t),0],['6 · 1','Figure 2: 6 V DC for both anode and gate. Switch open, lamp off.',{dc:1},6,0],['6 · 2–5','Close the switch: the SCR fires and the lamp lights steadily.',{dc:1,sw:1,on:1,lamp:1},.9,5.1,['6','≈0.1 mA','≈0.35 A','0.9 V','5.1 V']],['6 · open','Open the switch: on DC the SCR stays latched and the lamp stays on until the supply is broken.',{dc:1,on:1,lamp:1},.9,5.1]],
+ans:'Q1 About 0.35 A / 0.1 mA ≈ 3 500 : 1 on DC (≈1 700 : 1 average on AC). Q2 The SCR only switches the load on; the supply and lamp resistance set the load current. On AC it turns itself off every negative half-cycle; on DC it stays latched. Values assume a ≈14 Ω hot lamp.'}];
+const E=[...N,
+{t:'1 · Triac acting as a static switch',o:'Use the triac as a switch and compare it with an SCR.',lab:['CH1 lamp','CH2 triac MT2–MT1'],v:[2,2],cols:['Step','Lamp','Note'],
+svg:s=>L('M40 95V30H140M170 30H280V80M280 120V190H40V125M244 118H260')+(s.ac?AC(40,95)+T(20,114,'AC','end'):Bat(40,95,s.f1)+T(20,114,'PS₁','end'))+Lamp(140,30,s.lamp)+T(155,55,'Lamp')+Tri(280,80)+T(296,84,'MT2','start')+T(296,124,'MT1','start')+T(262,104,'G')+O(220,118)+O(240,118)+T(220,136,'X')+T(240,136,'Y')
++(s.ac?D(200,30)+L('M200 30V40M200 80V118H216')+Rv(200,40)+T(188,64,'100Ω','end'):Bat(150,140,s.f2)+L('M150 140V118H170M210 118H216M150 170V190')+D(150,190)+Rh(170,118)+T(190,106,'100Ω')+T(128,160,'PS₂','end'))
++(s.xy?`<path class="a" d="M223 118H237" ${s.xy=='m'?'stroke-dasharray="3 2"':''}/>`:''),
+st:[['1','Build Figure 1 and apply power. No gate current, so the lamp stays off.',{},0,6],
+['2','Short X–Y for a moment, then remove the wire. MT2 +, gate + (quadrant I): the triac fires and stays latched on DC.',{xy:'m',lamp:1},4.8,1.2,['2','On','Q-I, latched']],
+['3','PS₁ reversed. MT2 −, gate + (quadrant IV): the triac still fires.',{f1:1,xy:'m',lamp:1},-4.8,-1.2,['3','On','Q-IV, latched']],
+['4','Both supplies reversed. MT2 −, gate − (quadrant III).',{f1:1,f2:1,xy:'m',lamp:1},-4.8,-1.2,['4','On','Q-III, latched']],
+['5','PS₂ reversed. MT2 +, gate − (quadrant II).',{f2:1,xy:'m',lamp:1},4.8,1.2,['5','On','Q-II, latched']],
+['6','Figure 2 on AC, X and Y open. No gate drive, so nothing reaches the load (Graph A).',{ac:1},0,t=>V6*S(t),['6','Off','Graph A: flat line']],
+['7','Connect X–Y. The gate is driven every half-cycle and the load gets both halves (Graph B).',{ac:1,xy:1,lamp:1},ld,t=>V6*S(t)-ld(t),['7','On','Graph B: full sine']]],
+ans:'Lamp is on for steps 2–5 and 7, off for 6. Unlike an SCR, the triac conducts with either MT2 polarity and either gate polarity, and once latched on DC it stays on after the gate is removed.'},
+{t:'2 · Diac as a peak voltage limiter',o:'Show how a diac limits voltage peaks and protects a circuit.',lab:['CH1 diac','CH2 10KΩ'],v:[20,20],cols:['Variac','Diac Vpp (Graph A)','Resistor Vpp (Graph B)'],
+svg:s=>L('M40 95V30H150M190 30H280V90M280 130V190H40V125')+AC(40,95)+T(60,114,s.v+' Vrms','start')+Rh(150,30)+T(170,18,'10KΩ')+Tri(280,90,0)+T(296,114,'GT-32','start'),
+st:[['1','Build the circuit with the Variac at 0 V.',{v:0},0,0],d2('2 · 20 V',20,'Variac at 20 Vrms: the 28 V peak stays under the 32 V breakover, so the diac blocks and the resistor sees almost nothing.'),
+d2('2 · 35 V',35,'Variac at 35 Vrms: each peak passes 32 V, the diac breaks over and folds back to about 27 V.'),d2('2 · 50 V',50,'Variac at 50 Vrms: the diac clips both peaks; the excess appears across the 10KΩ resistor.')],
+ans:'Q1 three-layer, two-junction · Q2 zener, back-to-back · Q3 breakover point.'},
+{t:'3 · Diac-triac / quadrac phase control',o:'Verify phase control and see how the RC network sets the power to the load.',lab:['CH1 lamp A–B','CH2 triac B–C'],v:[100,100],cols:['Device','Conduction','Lamp','Intensity','Firing angle'],
+svg:s=>L('M40 95V30H90M120 30H280V110M280 150V200H40V125M160 30V45M160 85V95M160 135V150M160 180V200M160 145H200M230 145H260V148M180 100V115H174')+`<polygon points="166,115 174,111 174,119"/>`+AC(40,95)+Lamp(90,30,s.lamp)+Rv(160,45)+Rv(160,95)+Cap(160,150)+DiacH(200,145)+Tri(280,110)+D(160,30)+D(160,145)+D(160,200)
++T(40,22,'A')+T(166,22,'B','start')+T(160,214,'C')+T(148,68,'1KΩ','end')+T(148,118,s.pot,'end')+T(148,168,'0.1µF','end')+T(215,170,'GT-32')+(s.q?`<rect x="192" y="100" width="108" height="62" stroke-dasharray="4 3"/>`+T(246,92,'Q4010LT quadrac'):T(296,134,'Q4004L4','start')),
+st:[ph('4–5','Pot at 500KΩ: the capacitor peak stays under 32 V, so the diac never fires (Graphs A, B).',501e3),ph('8','Pot lowered until the lamp just glows: late firing (Graphs C, D).',221e3),ph('11','Pot at minimum: early firing, nearly full power (Graphs E, F).',1e3),
+ph('13 · 4–5','Quadrac, pot at max (Graphs G, H).',501e3,1),ph('13 · 8','Quadrac, just glowing (Graphs I, J).',221e3,1),ph('13 · 11','Quadrac, pot at min (Graphs K, L).',1e3,1)],
+ans:'Q1 decreases · Q2 early · Q3 zero, maximum · Q4 positive · Q5 False: it never fires exactly at 0°, so a small part of each half-cycle is always lost.'},
+{t:'4 · Characteristics of the UJT',o:'Investigate emitter-base conduction and find the intrinsic stand-off ratio.',lab:['CH1 V_CB','CH2 V_BB'],v:[2,5],cols:['V_CB (V)','V_BB (V)','η','I_C (A)','I_S (A)','R_BB (Ω)'],
+svg:s=>L('M40 30H258M282 30H300V95M300 125V190H40V130M40 30V90M52 110H78M102 110H120M160 110H200V138M200 162V190M200 110H218L230 116M236 88V132M236 96H246V80M236 124H246V190M246 30V40M246 92H280V98M280 122V132H246')+`<polygon points="44,${126-s.w*32} 52,${122-s.w*32} 52,${130-s.w*32}"/><polygon points="234,118 226,118 230,112"/>`
++Rv(40,90)+Rv(246,40)+Rh(120,110)+Mt(90,110,'I_C')+Mt(200,150,'V_CB')+Mt(280,110,'V_BB')+Mt(270,30,'I_S')+Bat(300,95,0)+T(318,114,'12 V','start')+T(4,114,'10K','start')+T(140,98,'100KΩ')+T(258,62,'220Ω','start')+T(224,104,'E')+T(252,76,'B₂','start')+T(252,150,'B₁','start')+D(246,30)+D(246,132)+D(200,190),
+st:[['2','Wiper at minimum, supply set to 12 V.',{w:0},0,11.63],['3','Slowly raise V_CB. Below the peak point no emitter current flows.',{w:.4},5,11.63],
+['3 · peak','Emitter current starts at the peak point: V_CB = ηV_BB + 0.5 V ≈ 8.06 V. Keep I_C under 20 µA.',{w:.7},8.06,11.63],
+['4–6','Record the readings and compute η and R_BB.',{w:.7},8.06,11.63,['8.06','11.63','0.650','5.0×10⁻⁶','2.862×10⁻³','≈ 2 648']]],
+m:['V_CB 0 V, I_C 0 µA, I_S 2.86 mA','V_CB 5 V, I_C ≈ 0 µA, I_S 2.86 mA','V_CB 8.06 V, I_C ≈ 5 µA, I_S 2.86 mA','η = (8.06 − 0.5) / 11.63 = 0.650; R_BB = ηV_BB / (I_S − I_C)'],
+ans:'The sheet’s formula should read η = (V_CB − 0.5) / V_BB. Q1: a UJT is a three-terminal, single-junction switch (emitter, B₁, B₂) that turns on when the emitter reaches ηV_BB + V_D. Q2: relaxation oscillator — a capacitor charges through a resistor to the peak point, the UJT fires and dumps it through B₁, giving sharp pulses used to trigger SCRs.'},
+{t:'5 · PUT operation',o:'Show how a programmable UJT is fired and reset.',lab:['CH1 V_A','CH2 V(1KΩ) = I_AK × 1KΩ'],v:[2,2],cols:['Condition','S₁','S₂','V_A','I_AK'],
+svg:s=>L('M130 30H250M130 30V40M250 30V40M130 80V113M250 80V88M130 113V118M130 142V150M120 170V190M250 102V190H70V142M130 88H70V118M190 22V30M134 100L150 92H186')+L(`M110 206H130M114 210H126M118 214H122M120 190V206`)
++`<polygon ${s.on?'style="fill:var(--ac)"':''} points="122,95 138,95 130,111"/>`+L('M122 112H138')+`<path class="a" d="M190 92L${s.s1=='A'?'246 88':'246 102'}M130 150L${s.s2=='A'?'121 167':'141 167'}"/>`
++D(190,30)+T(190,16,'+12 V')+Rv(130,40)+Rv(250,40)+T(118,64,'1KΩ','end')+T(262,64,'10KΩ','start')+Mt(130,130,'I_AK')+Mt(70,130,'V_A')+O(190,92)+O(250,88)+O(250,102)+O(130,150)+O(120,170)+O(142,170)
++T(262,92,'A','start')+T(262,106,'B','start')+T(190,82,'S₁')+T(108,154,'S₂','end')+T(112,182,'A','end')+T(150,182,'B','start')+T(118,104,'A','end')+T(146,90,'G')+T(118,122,'K','end')+D(130,88),
+st:[['Before firing','S₁ A, S₂ A: the gate sits at 12 V, so the anode can’t exceed it — PUT off.',{s1:'A',s2:'A'},12,0,['Before firing','A','A','12 V','0 mA']],
+['Firing','S₁ to B grounds the gate: the anode is now 0.7 V above it and the PUT fires.',{s1:'B',s2:'A',on:1},.9,11.1,['Firing','B','A','≈0.9 V','≈11.1 mA']],
+['After firing','S₁ back to A: the gate has lost control and current keeps flowing.',{s1:'A',s2:'A',on:1},.9,11.1,['After firing','A','A','≈0.9 V','≈11.1 mA']],
+['Reset','S₂ to B opens the cathode: current falls below holding and the PUT turns off.',{s1:'A',s2:'B'},12,0,['Reset','A','B','12 V','0 mA']],
+['After reset','S₂ back to A: it stays off until fired again.',{s1:'A',s2:'A'},12,0,['After reset','A','A','12 V','0 mA']]],
+ans:'Q1 the supply, 12 V · Q2 fires (turns on), increases · Q3 gate, anode current · Q4 ≈ 0.9 V · Q5 holding (valley) current.'}];
+
+const $=id=>document.getElementById(id);let cur,rec,k=0;
+$('list').innerHTML=E.map((e,i)=>`<details class="f"><summary>${i+1} · ${e.t.replace(/^\d · /,'')}</summary><div class="fb"><p>${e.o}</p>${e.sh||''}${e.st?`<svg class="c" viewBox="0 0 340 220">${e.svg(e.st[0][2])}</svg><button class="go" onclick="openSim(${i})">Simulate this circuit</button>`:e.tb}</div></details>`).join('');
+const fn=f=>typeof f=='number'?()=>f:f;
+const meas=f=>{let a=1e9,b=-1e9;for(let i=0;i<400;i++){let v=f(i/400*4*P);a=Math.min(a,v);b=Math.max(b,v)}return b-a<.05?b.toFixed(2)+' V DC':(b-a).toFixed(1)+' Vpp'};
+function scope(s){const c=$('cv'),w=c.clientWidth,h=w*.8;c.width=w*2;c.height=h*2;const g=c.getContext('2d');g.scale(2,2);g.fillStyle='#0c1712';g.fillRect(0,0,w,h);
+ for(let i=1;i<10;i++){g.strokeStyle=i==5?'rgba(140,255,190,.45)':'rgba(140,255,190,.15)';g.beginPath();g.moveTo(i*w/10,0);g.lineTo(i*w/10,h);g.stroke()}
+ for(let j=1;j<8;j++){g.strokeStyle=j==4?'rgba(140,255,190,.45)':'rgba(140,255,190,.15)';g.beginPath();g.moveTo(0,j*h/8);g.lineTo(w,j*h/8);g.stroke()}
+ [[s[3],cur.v[0],'#ffd23f'],[s[4],cur.v[1],'#4fd6ff']].forEach(([f,vd,col])=>{f=fn(f);g.strokeStyle=col;g.lineWidth=2;g.beginPath();for(let x=0;x<=w;x++){let y=Math.max(1,Math.min(h-1,h/2-f(x/w*4*P)/vd*h/8));x?g.lineTo(x,y):g.moveTo(x,y)}g.stroke()});
+ const a=meas(fn(s[3])),b=meas(fn(s[4]));$('lg').innerHTML=`<i style="color:#d9a800">${cur.lab[0]}</i> ${cur.v[0]} V/div: ${a} &nbsp; <i style="color:#1aa6d6">${cur.lab[1]}</i> ${cur.v[1]} V/div: ${b}`+(cur.m?`<br>${cur.m[k]}`:'');return[a,b]}
+function go(i){k=i;const s=cur.st[i];$('cs').innerHTML=cur.svg(s[2]);$('desc').innerHTML=`<b>Step ${s[0]}.</b> ${s[1]}`;
+ [...$('steps').children].forEach((b,j)=>b.className=j==i?'on':'');const [a,b]=scope(s);if(s[5])rec[i]=typeof s[5]=='function'?s[5](a,b):s[5];
+ const rows=cur.st.map((s,j)=>s[5]?`<tr>${(rec[j]||cur.cols.map((_,n)=>n?'':s[0])).map(c=>`<td>${c}</td>`).join('')}</tr>`:'').join('');
+ $('res').innerHTML=`<table><tr>${cur.cols.map(c=>`<th>${c}</th>`).join('')}</tr>${rows}</table>`}
+function openSim(i){cur=E[i];rec={};$('tt').textContent=cur.t.replace(/^\d · /,'');$('ans').textContent=cur.ans;$('steps').innerHTML=cur.st.map((s,j)=>`<button onclick="go(${j})">${s[0]}</button>`).join('');$('sim').hidden=false;go(0)}
+$('x').onclick=()=>$('sim').hidden=true;addEventListener('resize',()=>{if(!$('sim').hidden)go(k)});
+</script><script>if("serviceWorker"in navigator&&location.protocol!=="file:"){addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))}</script>
+</body></html>
